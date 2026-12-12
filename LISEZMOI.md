@@ -8,7 +8,8 @@ Petite appli pour smartphone qui fonctionne hors connexion. Toutes les données 
 - **Prêts d'objets** : quel objet, à qui (ou de qui), valeur estimée, date de retour prévue, rendu ou non.
 - Dans les deux sens : ce que j'ai prêté et ce que j'ai emprunté.
 - Alertes visuelles : retards et échéances des 7 prochains jours sur l'accueil.
-- **Épargne** : des enveloppes (vacances, imprévus…) avec objectif, date cible, dépôts et retraits datés, et le montant à mettre de côté chaque mois pour tenir l'objectif.
+- **Vue par personne** : pour chaque emprunteur ou prêteur, ce qu'il vous doit, ce que vous lui devez, le solde net et ses objets. Filtres « Mes emprunteurs » / « Mes prêteurs ».
+- **Épargne par projets** : un projet (ex. Voyage en Algérie) regroupe plusieurs enveloppes (billets, cadeaux…). Chaque enveloppe a sa date de début, sa date objectif, son montant visé, ses dépôts et retraits datés, et le montant à mettre de côté chaque mois pour tenir l'objectif. Icône par défaut : drapeau algérien 🇩🇿.
 - Sauvegarde / restauration (fichier JSON) et export CSV pour Excel ou LibreOffice.
 - **Rappels** : notifications avant les échéances, et ajout des échéances à l'agenda du téléphone.
 - **Code PIN** à 4 chiffres à l'ouverture.

@@ -74,7 +74,13 @@ h2{font-size:15px;color:var(--muted);font-weight:600;margin:18px 4px 8px;text-tr
   padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .sheet-head h3{margin:0;font-size:18px}
-.x{border:0;background:var(--line);color:var(--ink);width:32px;height:32px;border-radius:50%;font-size:18px}
+.x{border:0;background:var(--line);color:var(--ink);width:32px;height:32px;border-radius:50%;font-size:18px;flex:none}
+.sheet-head h3{flex:1;margin:0 8px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icons{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.icons button{width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:22px;padding:0}
+.icons button.on{border-color:var(--accent);background:var(--accent-soft)}
+.ic.person{background:var(--line);color:var(--ink);font-weight:700;font-size:17px}
+.add-line{display:block;width:100%;border:1.5px dashed var(--line);background:none;color:var(--accent);border-radius:var(--radius);padding:13px;font:inherit;font-weight:600;margin:0 0 10px}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 2px 4px}
 input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);
   border-radius:10px;padding:11px 12px;appearance:none;-webkit-appearance:none}
@@ -139,7 +145,7 @@ textarea{min-height:70px;resize:vertical}
 "use strict";
 /* ---------- Données ---------- */
 const KEY = "pretsEpargne.v1";
-const blank = () => ({ loans: [], accounts: [], settings: {
+const blank = () => ({ loans: [], projects: [], accounts: [], settings: {
   currency: "EUR", lastBackup: null, pin: null, lockDelay: 60,
   reminders: { enabled: false, daysBefore: 3, hide: false } } });
 let db = load();
@@ -148,11 +154,23 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return blank();
-    const d = JSON.parse(raw);
+    const d = migrate(JSON.parse(raw));
     return Object.assign(blank(), d, { settings: Object.assign(blank().settings, d.settings || {}) });
   } catch (e) { return blank(); }
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(db)); syncReminders(); }
+// Anciennes versions : enveloppes sans projet -> rangées dans un projet « Mon épargne »
+function migrate(d) {
+  d.projects = Array.isArray(d.projects) ? d.projects : [];
+  d.accounts = Array.isArray(d.accounts) ? d.accounts : [];
+  const orphans = d.accounts.filter(a => !a.projectId || !d.projects.some(p => p.id === a.projectId));
+  if (orphans.length) {
+    const p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: "Mon épargne", emoji: "🇩🇿", notes: "", created: new Date().toISOString() };
+    d.projects.push(p); orphans.forEach(a => { a.projectId = p.id; });
+  }
+  d.accounts.forEach(a => { if (!a.start) a.start = (a.created || new Date().toISOString()).slice(0, 10); });
+  return d;
+}
 
 /* ---------- Stockage partagé avec le service worker (IndexedDB) ---------- */
 function idb() {
@@ -198,7 +216,7 @@ async function unregisterPeriodic() {
 }
 
 /* ---------- Agenda (.ics) ---------- */
-function icsEsc(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+function icsEsc(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
 function icsEvent(id, date, summary, desc) {
   const n = db.settings.reminders.daysBefore;
   const end = new Date(date + "T12:00:00"); end.setDate(end.getDate() + 1);
@@ -215,7 +233,7 @@ function downloadIcs(name, events) {
   download(name, ics, "text/calendar", true);
 }
 function loanIcs(l) { return icsEvent(l.id, l.due, reminderText(l), (l.dir === "out" ? "Prêté" : "Emprunté") + " le " + fdate(l.date) + (l.notes ? "\n" + l.notes : "")); }
-function accountIcs(a) { return icsEvent(a.id, a.goalDate, `Objectif épargne : ${a.name}`, `Objectif ${money(a.goal)}`); }
+function accountIcs(a) { const p = db.projects.find(x => x.id === a.projectId); return icsEvent(a.id, a.goalDate, `Épargne : ${a.name}${p ? " (" + p.name + ")" : ""}`, `Objectif ${money(a.goal)}`); }
 
 /* ---------- Code PIN ---------- */
 const FAIL_KEY = "pretsEpargne.fail";
@@ -327,9 +345,9 @@ function loanStatus(l) {
 const balance = a => Math.round((a.moves || []).reduce((s, m) => s + (m.type === "in" ? m.amount : -m.amount), 0) * 100) / 100;
 
 /* ---------- Navigation ---------- */
-let tab = "home", loanFilter = "open", loanDir = "all", search = "";
+let tab = "home", loanFilter = "open", loanDir = "all", loanView = "list", search = "";
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); });
-$("#fab").onclick = () => tab === "savings" ? accountForm() : loanForm();
+$("#fab").onclick = () => tab === "savings" ? projectForm() : loanForm();
 
 function render() {
   document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
@@ -356,17 +374,54 @@ function loanRow(l) {
 function accountRow(a) {
   const b = balance(a);
   const pct = a.goal > 0 ? Math.min(100, Math.round(b / a.goal * 100)) : null;
-  let sub = `${(a.moves || []).length} mouvement(s)`;
-  if (a.goal > 0) sub = `${pct} % de ${money(a.goal)}` + (a.goalDate ? ` · ${fdate(a.goalDate)}` : "");
+  const line1 = a.goal > 0 ? `${pct} % de ${money(a.goal)}` : `${(a.moves || []).length} mouvement(s)`;
+  const dates = [];
+  if (a.start) dates.push("Depuis le " + fdate(a.start));
+  if (a.goalDate) dates.push("Échéance " + fdate(a.goalDate));
+  let badge = "";
+  if (a.goal > 0 && b >= a.goal) badge = `<span class="badge b-green">Atteint</span>`;
+  else if (a.goalDate) {
+    const d = daysUntil(a.goalDate);
+    if (d < 0) badge = `<span class="badge b-red">Échéance dépassée</span>`;
+    else if (d <= 30) badge = `<span class="badge b-amber">Dans ${d} j</span>`;
+  }
   return `<div class="card" data-acc="${a.id}" style="cursor:pointer">
-    <div class="item"><div class="ic sav">${esc(a.emoji || "🐷")}</div>
-      <div class="body"><div class="t">${esc(a.name)}</div><div class="s">${sub}</div></div>
+    <div class="item"><div class="ic sav">${esc(a.emoji || DEFAULT_ICON)}</div>
+      <div class="body"><div class="t">${esc(a.name)}</div><div class="s">${line1} ${badge}</div>${dates.length ? `<div class="s">${dates.join(" · ")}</div>` : ""}</div>
       <div class="r">${money(b)}</div></div>
     ${pct !== null ? `<div class="bar"><div style="width:${pct}%"></div></div>` : ""}</div>`;
 }
-function bindRows() {
-  document.querySelectorAll("[data-loan]").forEach(e => e.onclick = () => loanDetail(e.dataset.loan));
-  document.querySelectorAll("[data-acc]").forEach(e => e.onclick = () => accountDetail(e.dataset.acc));
+function projectRow(p) {
+  const accs = projAccounts(p), total = projTotal(p), goal = projGoal(p);
+  const pct = goal > 0 ? Math.min(100, Math.round(total / goal * 100)) : null;
+  const next = accs.filter(a => a.goalDate && !(a.goal > 0 && balance(a) >= a.goal) && daysUntil(a.goalDate) >= 0).map(a => a.goalDate).sort()[0];
+  const sub = `${accs.length} enveloppe${accs.length > 1 ? "s" : ""}` + (pct !== null ? ` · ${pct} % de ${money(goal)}` : "");
+  return `<div class="card" data-proj="${p.id}" style="cursor:pointer">
+    <div class="item"><div class="ic sav">${esc(p.emoji || DEFAULT_ICON)}</div>
+      <div class="body"><div class="t">${esc(p.name)}</div><div class="s">${sub}</div>${next ? `<div class="s">Prochaine échéance : ${fdate(next)}</div>` : ""}</div>
+      <div class="r">${money(total)}</div></div>
+    ${pct !== null ? `<div class="bar"><div style="width:${pct}%"></div></div>` : ""}</div>`;
+}
+function personRow(p) {
+  const bits = [];
+  const nOpen = p.open.length;
+  if (nOpen) bits.push(`${nOpen} en cours`);
+  if (p.itemsOut) bits.push(`${p.itemsOut} objet${p.itemsOut > 1 ? "s" : ""} prêté${p.itemsOut > 1 ? "s" : ""}`);
+  if (p.itemsIn) bits.push(`${p.itemsIn} objet${p.itemsIn > 1 ? "s" : ""} emprunté${p.itemsIn > 1 ? "s" : ""}`);
+  if (!nOpen) bits.push("Tout est réglé");
+  let r = "";
+  if (p.net > 0) r = `<div class="r pos">${money(p.net)}<small class="muted">vous doit</small></div>`;
+  else if (p.net < 0) r = `<div class="r neg">${money(-p.net)}<small class="muted">vous lui devez</small></div>`;
+  else if (!nOpen) r = `<div class="r"><span class="badge b-green">À jour</span></div>`;
+  return `<div class="card item" data-person="${esc(p.key)}">
+    <div class="ic person">${esc(p.name.charAt(0).toUpperCase())}</div>
+    <div class="body"><div class="t">${esc(p.name)} ${p.late ? `<span class="badge b-red">Retard</span>` : ""}</div><div class="s">${bits.join(" · ")}</div></div>${r}</div>`;
+}
+function bindRows(root = document, back) {
+  root.querySelectorAll("[data-loan]").forEach(e => e.onclick = () => loanDetail(e.dataset.loan, back));
+  root.querySelectorAll("[data-acc]").forEach(e => e.onclick = () => accountDetail(e.dataset.acc));
+  root.querySelectorAll("[data-proj]").forEach(e => e.onclick = () => projectDetail(e.dataset.proj));
+  root.querySelectorAll("[data-person]").forEach(e => e.onclick = () => personDetail(e.dataset.person));
 }
 
 /* ---------- Accueil ---------- */
@@ -387,7 +442,7 @@ function renderHome() {
     <div class="stat"><div class="l">Objets empruntés</div><div class="v">${itemsIn}</div></div>
   </div>`;
   h += `<h2>À surveiller</h2>` + (urgent.length ? urgent.map(loanRow).join("") : `<div class="card muted">Aucune échéance dans les 7 prochains jours.</div>`);
-  if (db.accounts.length) h += `<h2>Épargne</h2>` + db.accounts.map(accountRow).join("");
+  if (db.projects.length) h += `<h2>Épargne</h2>` + db.projects.map(projectRow).join("");
   if (!db.loans.length && !db.accounts.length)
     h += `<div class="empty">Rien pour l'instant.<br>Touchez <b>+</b> pour noter un premier prêt.</div>`;
   const lb = db.settings.lastBackup;
@@ -397,35 +452,95 @@ function renderHome() {
 }
 
 /* ---------- Prêts ---------- */
+function people(dir) {
+  const m = new Map();
+  db.loans.filter(l => !dir || dir === "all" || l.dir === dir).forEach(l => {
+    const k = personKey(l.person);
+    if (!m.has(k)) m.set(k, { key: k, name: l.person.trim(), loans: [] });
+    m.get(k).loans.push(l);
+  });
+  return [...m.values()].map(p => {
+    const open = p.loans.filter(l => !isClosed(l));
+    const owed = open.filter(l => l.dir === "out" && l.kind === "money").reduce((s, l) => s + remaining(l), 0);
+    const owe = open.filter(l => l.dir === "in" && l.kind === "money").reduce((s, l) => s + remaining(l), 0);
+    return Object.assign(p, {
+      open, owed, owe, net: Math.round((owed - owe) * 100) / 100,
+      itemsOut: open.filter(l => l.kind === "item" && l.dir === "out").length,
+      itemsIn: open.filter(l => l.kind === "item" && l.dir === "in").length,
+      late: open.some(l => l.due && daysUntil(l.due) < 0)
+    });
+  });
+}
+const personKey = n => String(n || "").trim().toLowerCase();
+
 function renderLoans() {
-  let list = db.loans.filter(l => loanFilter === "all" || (loanFilter === "open" ? !isClosed(l) : isClosed(l)));
-  if (loanDir !== "all") list = list.filter(l => l.dir === loanDir);
-  if (search) { const q = search.toLowerCase(); list = list.filter(l => (l.person + " " + (l.item || "") + " " + (l.notes || "")).toLowerCase().includes(q)); }
-  list.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || b.date.localeCompare(a.date));
   const seg = (name, cur, opts) => `<div class="seg">${opts.map(([v, t]) => `<button data-${name}="${v}" class="${cur === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
-  $("#view").innerHTML =
-    seg("f", loanFilter, [["open", "En cours"], ["closed", "Terminés"], ["all", "Tous"]]) +
-    seg("d", loanDir, [["all", "Tout"], ["out", "J'ai prêté"], ["in", "J'ai emprunté"]]) +
-    `<input class="search" type="search" placeholder="Rechercher une personne, un objet…" value="${esc(search)}" id="q">` +
-    `<div id="list">${list.length ? list.map(loanRow).join("") : `<div class="empty">Aucun prêt ici.</div>`}</div>`;
+  let body;
+  if (loanView === "people") {
+    let list = people(loanDir);
+    if (search) { const q = search.toLowerCase(); list = list.filter(p => p.name.toLowerCase().includes(q)); }
+    list.sort((a, b) => (b.late - a.late) || ((b.open.length > 0) - (a.open.length > 0)) || (Math.abs(b.net) - Math.abs(a.net)) || a.name.localeCompare(b.name, "fr"));
+    body = seg("d", loanDir, [["all", "Tous"], ["out", "Mes emprunteurs"], ["in", "Mes prêteurs"]]) +
+      `<input class="search" type="search" placeholder="Rechercher une personne…" value="${esc(search)}" id="q">` +
+      `<div id="list">${list.length ? list.map(personRow).join("") : `<div class="empty">Personne ici.</div>`}</div>`;
+  } else {
+    let list = db.loans.filter(l => loanFilter === "all" || (loanFilter === "open" ? !isClosed(l) : isClosed(l)));
+    if (loanDir !== "all") list = list.filter(l => l.dir === loanDir);
+    if (search) { const q = search.toLowerCase(); list = list.filter(l => (l.person + " " + (l.item || "") + " " + (l.notes || "")).toLowerCase().includes(q)); }
+    list.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || b.date.localeCompare(a.date));
+    body = seg("f", loanFilter, [["open", "En cours"], ["closed", "Terminés"], ["all", "Tous"]]) +
+      seg("d", loanDir, [["all", "Tout"], ["out", "J'ai prêté"], ["in", "J'ai emprunté"]]) +
+      `<input class="search" type="search" placeholder="Rechercher une personne, un objet…" value="${esc(search)}" id="q">` +
+      `<div id="list">${list.length ? list.map(loanRow).join("") : `<div class="empty">Aucun prêt ici.</div>`}</div>`;
+  }
+  $("#view").innerHTML = seg("lv", loanView, [["list", "Par prêt"], ["people", "Par personne"]]) + body;
+  $("#view").querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { loanView = b.dataset.lv; renderLoans(); });
   document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { loanFilter = b.dataset.f; renderLoans(); });
   document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { loanDir = b.dataset.d; renderLoans(); });
   $("#q").oninput = e => { search = e.target.value; const pos = e.target.selectionStart; renderLoans(); const q = $("#q"); q.focus(); q.setSelectionRange(pos, pos); };
   bindRows();
 }
 
+function personDetail(key) {
+  const p = people().find(x => x.key === key);
+  if (!p) { closeSheet(); return render(); }
+  const back = () => personDetail(key);
+  const closed = p.loans.filter(isClosed).sort((a, b) => b.date.localeCompare(a.date));
+  const open = p.open.slice().sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));
+  let h = `<div class="stats">
+    <div class="stat"><div class="l">${esc(p.name)} vous doit</div><div class="v ${p.owed ? "pos" : ""}">${money(p.owed)}</div></div>
+    <div class="stat"><div class="l">Vous lui devez</div><div class="v ${p.owe ? "neg" : ""}">${money(p.owe)}</div></div>`;
+  if (p.owed && p.owe) h += `<div class="stat wide"><div class="l">Solde net</div><div class="v ${p.net >= 0 ? "pos" : "neg"}">${p.net >= 0 ? "On vous doit " + money(p.net) : "Vous devez " + money(-p.net)}</div></div>`;
+  if (p.itemsOut || p.itemsIn) h += `<div class="stat"><div class="l">Objets prêtés</div><div class="v">${p.itemsOut}</div></div><div class="stat"><div class="l">Objets empruntés</div><div class="v">${p.itemsIn}</div></div>`;
+  h += `</div><button class="add-line" id="newLoanFor">+ Nouveau prêt avec ${esc(p.name)}</button>`;
+  h += `<h2>En cours</h2>` + (open.length ? open.map(loanRow).join("") : `<div class="card muted">Rien en cours.</div>`);
+  if (closed.length) h += `<h2>Terminés</h2>` + closed.map(loanRow).join("");
+  h += `<button class="btn sec" id="renamePerson">Renommer</button>`;
+  openSheet(esc(p.name), h, () => {
+    bindRows($("#sheet"), back);
+    $("#newLoanFor").onclick = () => loanForm(null, { person: p.name });
+    $("#renamePerson").onclick = () => {
+      const n = (prompt(`Nouveau nom pour ${p.name} (sur ses ${p.loans.length} prêt(s)) :`, p.name) || "").trim();
+      if (!n || n === p.name) return;
+      p.loans.forEach(l => { l.person = n; }); save(); render(); personDetail(personKey(n)); toast("Renommé");
+    };
+  });
+}
+
 /* ---------- Feuille modale ---------- */
-function openSheet(title, html, onReady) {
-  $("#sheet").innerHTML = `<div class="sheet-head"><h3>${title}</h3><button class="x" id="closeSheet">✕</button></div>${html}`;
+function openSheet(title, html, onReady, onBack) {
+  $("#sheet").innerHTML = `<div class="sheet-head">${onBack ? `<button class="x" id="backSheet" aria-label="Retour">‹</button>` : ""}<h3>${title}</h3><button class="x" id="closeSheet">✕</button></div>${html}`;
   $("#overlay").classList.add("open");
+  $("#sheet").scrollTop = 0;
   $("#closeSheet").onclick = closeSheet;
+  if (onBack) $("#backSheet").onclick = onBack;
   onReady && onReady();
 }
 function closeSheet() { $("#overlay").classList.remove("open"); }
 $("#overlay").onclick = e => { if (e.target.id === "overlay") closeSheet(); };
 
-function loanForm(id) {
-  const l = id ? db.loans.find(x => x.id === id) : { dir: "out", kind: "money", date: today() };
+function loanForm(id, preset) {
+  const l = id ? db.loans.find(x => x.id === id) : Object.assign({ dir: "out", kind: "money", date: today() }, preset);
   const people = [...new Set(db.loans.map(x => x.person))].map(p => `<option value="${esc(p)}">`).join("");
   openSheet(id ? "Modifier le prêt" : "Nouveau prêt", `
     <div class="seg" id="dirSeg"><button data-v="out">J'ai prêté</button><button data-v="in">J'ai emprunté</button></div>
@@ -450,8 +565,10 @@ function loanForm(id) {
     document.querySelectorAll("#kindSeg button").forEach(b => b.onclick = () => { kind = b.dataset.v; sync(); });
     sync();
     $("#saveLoan").onclick = () => {
-      const person = $("#fPerson").value.trim();
+      let person = $("#fPerson").value.trim();
       if (!person) return toast("Indiquez la personne");
+      const known = db.loans.find(x => x.id !== id && personKey(x.person) === personKey(person));
+      if (known) person = known.person.trim();
       const data = { dir, kind, person, date: $("#fDate").value || today(), due: $("#fDue").value || "", notes: $("#fNotes").value.trim() };
       if (kind === "money") {
         data.amount = num($("#fAmount").value);
@@ -466,11 +583,12 @@ function loanForm(id) {
       else db.loans.push(Object.assign({ id: uid(), payments: [], closed: false, created: new Date().toISOString() }, data));
       save(); closeSheet(); render(); toast("Enregistré");
       if (id) loanDetail(id);
+      else if (preset && preset.person) personDetail(personKey(data.person));
     };
   });
 }
 
-function loanDetail(id) {
+function loanDetail(id, back) {
   const l = db.loans.find(x => x.id === id); if (!l) return;
   const st = loanStatus(l);
   const pays = (l.payments || []).slice().sort((a, b) => b.date.localeCompare(a.date));
@@ -506,69 +624,145 @@ function loanDetail(id) {
       const a = num($("#pAmt").value) || remaining(l);
       if (a <= 0) return toast("Montant invalide");
       l.payments.push({ id: uid(), amount: a, date: $("#pDate").value || today() });
-      save(); render(); loanDetail(id); toast("Remboursement ajouté");
+      save(); render(); loanDetail(id, back); toast("Remboursement ajouté");
     };
     document.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => {
       if (!confirm("Supprimer ce remboursement ?")) return;
       l.payments = l.payments.filter(p => p.id !== b.dataset.pay); l.closed = false;
-      save(); render(); loanDetail(id);
+      save(); render(); loanDetail(id, back);
     });
     const c = $("#close");
     if (c) c.onclick = () => {
       if (l.kind === "money" && remaining(l) > 0) l.payments.push({ id: uid(), amount: remaining(l), date: today() });
-      l.closed = true; l.closedDate = today(); save(); render(); loanDetail(id); toast("Clôturé");
+      l.closed = true; l.closedDate = today(); save(); render(); loanDetail(id, back); toast("Clôturé");
     };
     const r = $("#reopen");
     if (r) r.onclick = () => {
       if (l.kind === "money" && remaining(l) === 0 && !confirm("Le prêt est soldé par les remboursements. Rouvrir quand même ? Supprimez un remboursement si besoin.")) return;
-      l.closed = false; delete l.closedDate; save(); render(); loanDetail(id);
+      l.closed = false; delete l.closedDate; save(); render(); loanDetail(id, back);
     };
     if ($("#icsLoan")) $("#icsLoan").onclick = () => downloadIcs(`rappel-${l.person}.ics`, [loanIcs(l)]);
     $("#edit").onclick = () => loanForm(id);
     $("#delete").onclick = () => {
       if (!confirm("Supprimer définitivement ce prêt ?")) return;
-      db.loans = db.loans.filter(x => x.id !== id); save(); closeSheet(); render(); toast("Supprimé");
+      db.loans = db.loans.filter(x => x.id !== id); save(); render(); toast("Supprimé"); back ? back() : closeSheet();
+    };
+  }, back);
+}
+
+/* ---------- Épargne : projets > enveloppes ---------- */
+const DEFAULT_ICON = "🇩🇿";
+const ICONS = ["🇩🇿", "🐷", "💰", "🏠", "🚗", "✈️", "🕋", "💍", "🎓", "👶", "🎁", "🛠️", "🏥", "📱"];
+const projAccounts = p => db.accounts.filter(a => a.projectId === p.id);
+const projTotal = p => projAccounts(p).reduce((s, a) => s + balance(a), 0);
+const projGoal = p => projAccounts(p).reduce((s, a) => s + (a.goal || 0), 0);
+function iconField(cur) {
+  return `<label>Icône</label><div class="row"><div style="flex:0 0 72px"><input id="fIcon" value="${esc(cur)}" maxlength="8" style="text-align:center;font-size:22px;padding:6px"></div>
+    <div class="muted" style="align-self:center">Choisissez ci-dessous ou tapez un emoji</div></div>
+    <div class="icons" id="iconPick">${ICONS.map(i => `<button type="button" data-ic="${i}" class="${i === cur ? "on" : ""}">${i}</button>`).join("")}</div>`;
+}
+function bindIconField() {
+  document.querySelectorAll("#iconPick button").forEach(b => b.onclick = () => {
+    $("#fIcon").value = b.dataset.ic;
+    document.querySelectorAll("#iconPick button").forEach(x => x.classList.toggle("on", x === b));
+  });
+}
+
+function renderSavings() {
+  const total = db.accounts.reduce((s, a) => s + balance(a), 0);
+  $("#view").innerHTML = `<div class="stats"><div class="stat wide"><div class="l">Total de côté</div><div class="v pos">${money(total)}</div></div></div>` +
+    (db.projects.length ? db.projects.map(projectRow).join("")
+      : `<div class="empty">Aucun projet d'épargne.<br>Touchez <b>+</b> pour en créer un (voyage, mariage, maison…),<br>puis ajoutez-y des enveloppes.</div>`);
+  bindRows();
+}
+
+function projectForm(id) {
+  const p = id ? db.projects.find(x => x.id === id) : { emoji: DEFAULT_ICON };
+  openSheet(id ? "Modifier le projet" : "Nouveau projet", `
+    <label>Nom du projet</label><input id="pName" value="${esc(p.name)}" placeholder="ex. Voyage en Algérie 2027">
+    ${iconField(p.emoji || DEFAULT_ICON)}
+    <label>Notes</label><textarea id="pNotes" placeholder="Le but, les dépenses prévues…">${esc(p.notes)}</textarea>
+    <button class="btn" id="saveProj">${id ? "Enregistrer" : "Créer le projet"}</button>`, () => {
+    bindIconField();
+    $("#saveProj").onclick = () => {
+      const name = $("#pName").value.trim();
+      if (!name) return toast("Donnez un nom au projet");
+      const data = { name, emoji: $("#fIcon").value.trim() || DEFAULT_ICON, notes: $("#pNotes").value.trim() };
+      let pid = id;
+      if (id) Object.assign(p, data);
+      else { pid = uid(); db.projects.push(Object.assign({ id: pid, created: new Date().toISOString() }, data)); }
+      save(); render(); toast(id ? "Enregistré" : "Projet créé");
+      projectDetail(pid);
+    };
+  }, id ? () => projectDetail(id) : null);
+}
+
+function projectDetail(id) {
+  const p = db.projects.find(x => x.id === id);
+  if (!p) { closeSheet(); return render(); }
+  const accs = projAccounts(p), total = projTotal(p), goal = projGoal(p);
+  let h = `<div class="stats"><div class="stat wide"><div class="l">Total du projet</div><div class="v pos">${money(total)}</div>`;
+  if (goal > 0) {
+    const pct = Math.min(100, Math.round(total / goal * 100));
+    h += `<div class="bar"><div style="width:${pct}%"></div></div><div class="muted" style="margin-top:6px">${pct} % de ${money(goal)}${total < goal ? ", reste " + money(goal - total) : " — objectif atteint"}</div>`;
+  }
+  h += `</div></div>`;
+  if (p.notes) h += `<div class="card" style="white-space:pre-wrap">${esc(p.notes)}</div>`;
+  h += `<h2>Enveloppes</h2><button class="add-line" id="newAcc">+ Ajouter une enveloppe</button>`;
+  h += accs.length ? accs.map(accountRow).join("") : `<div class="card muted">Aucune enveloppe dans ce projet.</div>`;
+  h += `<button class="btn sec" id="editProj">Modifier le projet</button><button class="btn danger" id="delProj">Supprimer le projet</button>`;
+  openSheet(`${esc(p.emoji || DEFAULT_ICON)} ${esc(p.name)}`, h, () => {
+    bindRows($("#sheet"));
+    $("#newAcc").onclick = () => accountForm(null, id);
+    $("#editProj").onclick = () => projectForm(id);
+    $("#delProj").onclick = () => {
+      const n = accs.length;
+      if (!confirm(n ? `Supprimer « ${p.name} » et ses ${n} enveloppe(s), avec tout leur historique ?` : `Supprimer le projet « ${p.name} » ?`)) return;
+      db.accounts = db.accounts.filter(a => a.projectId !== id);
+      db.projects = db.projects.filter(x => x.id !== id);
+      save(); closeSheet(); render(); toast("Projet supprimé");
     };
   });
 }
 
-/* ---------- Épargne ---------- */
-function renderSavings() {
-  const total = db.accounts.reduce((s, a) => s + balance(a), 0);
-  $("#view").innerHTML = `<div class="stats"><div class="stat wide"><div class="l">Total de côté</div><div class="v pos">${money(total)}</div></div></div>` +
-    (db.accounts.length ? db.accounts.map(accountRow).join("") : `<div class="empty">Aucune enveloppe.<br>Touchez <b>+</b> pour en créer une (vacances, imprévus, voiture…).</div>`);
-  bindRows();
-}
-
-function accountForm(id) {
-  const a = id ? db.accounts.find(x => x.id === id) : { emoji: "🐷" };
+function accountForm(id, projectId) {
+  const a = id ? db.accounts.find(x => x.id === id) : { emoji: DEFAULT_ICON, projectId, start: today() };
+  const projOpts = db.projects.map(p => `<option value="${p.id}" ${p.id === a.projectId ? "selected" : ""}>${esc(p.emoji || "")} ${esc(p.name)}</option>`).join("");
   openSheet(id ? "Modifier l'enveloppe" : "Nouvelle enveloppe", `
-    <div class="row"><div style="flex:0 0 80px"><label>Icône</label><input id="aEmoji" value="${esc(a.emoji)}" maxlength="4" style="text-align:center"></div>
-      <div><label>Nom</label><input id="aName" value="${esc(a.name)}" placeholder="ex. Vacances 2027"></div></div>
-    <div class="row"><div><label>Objectif (facultatif)</label><input id="aGoal" inputmode="decimal" value="${a.goal || ""}"></div>
-      <div><label>Pour le</label><input type="date" id="aGoalDate" value="${a.goalDate || ""}"></div></div>
-    ${id ? "" : `<label>Montant déjà mis de côté (facultatif)</label><input id="aInit" inputmode="decimal">`}
+    <label>Nom de l'enveloppe</label><input id="aName" value="${esc(a.name)}" placeholder="ex. Billets d'avion">
+    ${db.projects.length > 1 ? `<label>Projet</label><select id="aProj">${projOpts}</select>` : ""}
+    ${iconField(a.emoji || DEFAULT_ICON)}
+    <div class="row"><div><label>Date de début</label><input type="date" id="aStart" value="${a.start || ""}"></div>
+      <div><label>Date objectif</label><input type="date" id="aGoalDate" value="${a.goalDate || ""}"></div></div>
+    <label>Montant visé (facultatif)</label><input id="aGoal" inputmode="decimal" value="${a.goal || ""}" placeholder="0,00">
+    ${id ? "" : `<label>Montant déjà mis de côté (facultatif)</label><input id="aInit" inputmode="decimal" placeholder="0,00">`}
     <label>Notes</label><textarea id="aNotes" placeholder="Où est l'argent : livret A, enveloppe, tirelire…">${esc(a.notes)}</textarea>
     <button class="btn" id="saveAcc">Enregistrer</button>`, () => {
+    bindIconField();
     $("#saveAcc").onclick = () => {
       const name = $("#aName").value.trim();
       if (!name) return toast("Donnez un nom");
-      const data = { name, emoji: $("#aEmoji").value.trim() || "🐷", goal: num($("#aGoal").value), goalDate: $("#aGoalDate").value || "", notes: $("#aNotes").value.trim() };
+      const start = $("#aStart").value || today(), goalDate = $("#aGoalDate").value || "";
+      if (goalDate && goalDate < start) return toast("La date objectif est avant la date de début");
+      const data = { name, emoji: $("#fIcon").value.trim() || DEFAULT_ICON, start, goal: num($("#aGoal").value), goalDate,
+        notes: $("#aNotes").value.trim(), projectId: $("#aProj") ? $("#aProj").value : a.projectId };
       if (id) Object.assign(a, data);
       else {
         const acc = Object.assign({ id: uid(), moves: [], created: new Date().toISOString() }, data);
         const init = num($("#aInit").value);
-        if (init > 0) acc.moves.push({ id: uid(), type: "in", amount: init, date: today(), label: "Solde de départ" });
+        if (init > 0) acc.moves.push({ id: uid(), type: "in", amount: init, date: start, label: "Solde de départ" });
         db.accounts.push(acc);
       }
-      save(); closeSheet(); render(); toast("Enregistré");
-      if (id) accountDetail(id);
+      save(); render(); toast("Enregistré");
+      id ? accountDetail(id) : projectDetail(data.projectId);
     };
-  });
+  }, () => id ? accountDetail(id) : projectDetail(a.projectId));
 }
 
 function accountDetail(id) {
   const a = db.accounts.find(x => x.id === id); if (!a) return;
+  const proj = db.projects.find(p => p.id === a.projectId);
+  const back = () => projectDetail(a.projectId);
   const b = balance(a);
   const moves = (a.moves || []).slice().sort((x, y) => y.date.localeCompare(x.date));
   let h = `<div class="stats"><div class="stat wide"><div class="l">Solde</div><div class="v pos">${money(b)}</div>`;
@@ -583,6 +777,10 @@ function accountDetail(id) {
     h += `<div class="bar"><div style="width:${pct}%"></div></div><div class="muted" style="margin-top:6px">${pct} % de ${money(a.goal)}${b < a.goal ? ", reste " + money(a.goal - b) : " — objectif atteint"}${extra}</div>`;
   }
   h += `</div></div>`;
+  h += `<div class="card">
+    <div class="kv"><span>Projet</span><span>${proj ? esc(proj.emoji || "") + " " + esc(proj.name) : "—"}</span></div>
+    <div class="kv"><span>Date de début</span><span>${fdate(a.start)}</span></div>
+    <div class="kv"><span>Date objectif</span><span>${a.goalDate ? fdate(a.goalDate) : "—"}</span></div></div>`;
   if (a.notes) h += `<div class="card" style="white-space:pre-wrap">${esc(a.notes)}</div>`;
   h += `<div class="card"><div class="seg" id="mvSeg" style="margin-bottom:4px"><button data-v="in" class="on">Ajouter</button><button data-v="out">Retirer</button></div>
     <div class="row"><div><label>Montant</label><input id="mAmt" inputmode="decimal" placeholder="0,00"></div>
@@ -591,10 +789,10 @@ function accountDetail(id) {
     <button class="btn" id="addMove">Valider</button></div>`;
   h += `<h2>Historique</h2>` + (moves.length ? `<div class="card hist">${moves.map(m => `<div class="h"><span>${fdate(m.date)}<br><span class="muted">${esc(m.label || (m.type === "in" ? "Dépôt" : "Retrait"))}</span></span><span><b class="${m.type === "in" ? "pos" : "neg"}">${m.type === "in" ? "+" : "−"}${money(m.amount)}</b><button class="del" data-mv="${m.id}">✕</button></span></div>`).join("")}</div>`
     : `<div class="card muted">Aucun mouvement.</div>`);
-  if (a.goalDate && a.goal > 0 && b < a.goal) h += `<button class="btn sec" id="icsAcc">📅 Ajouter l'objectif à l'agenda</button>`;
+  if (a.goalDate && a.goal > 0 && b < a.goal) h += `<button class="btn sec" id="icsAcc">📅 Ajouter l'échéance à l'agenda</button>`;
   h += `<button class="btn sec" id="editAcc">Modifier</button><button class="btn danger" id="delAcc">Supprimer l'enveloppe</button>`;
 
-  openSheet(`${esc(a.emoji)} ${esc(a.name)}`, h, () => {
+  openSheet(`${esc(a.emoji || DEFAULT_ICON)} ${esc(a.name)}`, h, () => {
     let type = "in";
     document.querySelectorAll("#mvSeg button").forEach(btn => btn.onclick = () => {
       type = btn.dataset.v; document.querySelectorAll("#mvSeg button").forEach(x => x.classList.toggle("on", x === btn));
@@ -610,13 +808,13 @@ function accountDetail(id) {
       if (!confirm("Supprimer ce mouvement ?")) return;
       a.moves = a.moves.filter(m => m.id !== btn.dataset.mv); save(); render(); accountDetail(id);
     });
-    if ($("#icsAcc")) $("#icsAcc").onclick = () => downloadIcs(`objectif-${a.name}.ics`, [accountIcs(a)]);
+    if ($("#icsAcc")) $("#icsAcc").onclick = () => downloadIcs(`echeance-${a.name}.ics`, [accountIcs(a)]);
     $("#editAcc").onclick = () => accountForm(id);
     $("#delAcc").onclick = () => {
       if (!confirm(`Supprimer « ${a.name} » et tout son historique ?`)) return;
-      db.accounts = db.accounts.filter(x => x.id !== id); save(); closeSheet(); render(); toast("Supprimé");
+      db.accounts = db.accounts.filter(x => x.id !== id); save(); render(); toast("Supprimé"); back();
     };
-  });
+  }, back);
 }
 
 /* ---------- Réglages / sauvegarde ---------- */
@@ -658,7 +856,7 @@ function renderSettings() {
     <div class="card"><label style="margin-top:0">Devise</label>
       <select id="cur">${["EUR", "CHF", "CAD", "USD", "GBP", "XOF", "XAF", "MAD", "DZD", "TND"].map(c => `<option ${c === cur ? "selected" : ""}>${c}</option>`).join("")}</select></div>
     <h2>Données</h2>
-    <div class="card muted">${db.loans.length} prêt(s), ${db.accounts.length} enveloppe(s) d'épargne.
+    <div class="card muted">${db.loans.length} prêt(s), ${db.projects.length} projet(s) d'épargne, ${db.accounts.length} enveloppe(s).
       <button class="btn danger" id="wipe">Tout effacer</button></div>
     <p class="muted" style="text-align:center;margin-top:20px">Prêts & Épargne · fonctionne hors connexion</p>`;
   $("#cur").onchange = e => { db.settings.currency = e.target.value; save(); toast("Devise modifiée"); };
@@ -730,10 +928,10 @@ function exportData() {
 function exportCSV() {
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const n = v => String(v || 0).replace(".", ",");
-  let rows = [["Type", "Sens", "Personne / Enveloppe", "Objet / Libellé", "Montant", "Reste", "Date", "Échéance", "Statut", "Notes"].map(q).join(";")];
+  let rows = [["Type", "Sens", "Personne / Projet › Enveloppe", "Objet / Libellé", "Montant", "Reste", "Date", "Échéance", "Statut", "Notes"].map(q).join(";")];
   db.loans.forEach(l => rows.push([l.kind === "money" ? "Prêt argent" : "Prêt objet", l.dir === "out" ? "Prêté" : "Emprunté", l.person, l.item,
     n(l.kind === "money" ? l.amount : l.value), n(l.kind === "money" ? remaining(l) : ""), l.date, l.due, loanStatus(l).txt, l.notes].map(q).join(";")));
-  db.accounts.forEach(a => (a.moves || []).forEach(m => rows.push(["Épargne", m.type === "in" ? "Dépôt" : "Retrait", a.name, m.label, n(m.amount), "", m.date, a.goalDate, "", ""].map(q).join(";"))));
+  db.accounts.forEach(a => (a.moves || []).forEach(m => rows.push(["Épargne", m.type === "in" ? "Dépôt" : "Retrait", ((db.projects.find(p => p.id === a.projectId) || {}).name || "") + " › " + a.name, m.label, n(m.amount), "", m.date, a.goalDate, "", ""].map(q).join(";"))));
   download(`prets-epargne-${today()}.csv`, "﻿" + rows.join("\r\n"), "text/csv");
 }
 $("#importFile").onchange = async e => {
@@ -741,6 +939,7 @@ $("#importFile").onchange = async e => {
   try {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.loans) || !Array.isArray(d.accounts)) throw new Error();
+    migrate(d);
     if (!confirm(`Restaurer ${d.loans.length} prêt(s) et ${d.accounts.length} enveloppe(s) ? Les données actuelles seront remplacées.`)) return;
     delete d.app; delete d.version;
     const keep = { pin: db.settings.pin, lockDelay: db.settings.lockDelay };
