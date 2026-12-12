@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6f5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Prêts & Épargne">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Prêts & Épargne</title>
+<style>
+:root{
+  --bg:#f4f5f2; --card:#fff; --ink:#1d2421; --muted:#68716d; --line:#e2e5e0;
+  --accent:#1f6f5c; --accent-soft:#e3f0eb; --red:#b3402e; --red-soft:#f8e6e2;
+  --amber:#a86b00; --amber-soft:#fbf0d9; --blue:#2c5d8a; --blue-soft:#e4edf6;
+  --radius:14px;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#121615;--card:#1b211f;--ink:#e8ece9;--muted:#9aa39f;--line:#2b3330;
+  --accent:#4fb393;--accent-soft:#1f3a31;--red:#e2715e;--red-soft:#3d2420;
+  --amber:#e0a43a;--amber-soft:#3a2f17;--blue:#78a9d6;--blue-soft:#1d2d3c}
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);
+  padding:calc(env(safe-area-inset-top) + 14px) 18px 10px;display:flex;align-items:center;justify-content:space-between}
+header h1{font-size:22px;margin:0;font-weight:700}
+main{padding:0 14px calc(90px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:6;display:flex;background:var(--card);
+  border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;border:0;background:none;color:var(--muted);padding:9px 0 8px;font-size:12px;
+  display:flex;flex-direction:column;align-items:center;gap:3px}
+nav.tabs button svg{width:24px;height:24px}
+nav.tabs button.on{color:var(--accent);font-weight:600}
+.card{background:var(--card);border-radius:var(--radius);padding:14px 16px;margin:0 0 10px;border:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.stat .l{font-size:13px;color:var(--muted)}
+.stat .v{font-size:21px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.stat.wide{grid-column:1/-1}
+h2{font-size:15px;color:var(--muted);font-weight:600;margin:18px 4px 8px;text-transform:uppercase;letter-spacing:.04em}
+.item{display:flex;gap:12px;align-items:center;cursor:pointer}
+.item .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;font-size:19px}
+.item .body{flex:1;min-width:0}
+.item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .s{font-size:13px;color:var(--muted)}
+.item .r{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.item .r small{display:block;font-weight:500;font-size:12px}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:20px;vertical-align:1px}
+.b-red{background:var(--red-soft);color:var(--red)}
+.b-amber{background:var(--amber-soft);color:var(--amber)}
+.b-green{background:var(--accent-soft);color:var(--accent)}
+.b-blue{background:var(--blue-soft);color:var(--blue)}
+.ic.out{background:var(--blue-soft);color:var(--blue)}
+.ic.in{background:var(--amber-soft);color:var(--amber)}
+.ic.sav{background:var(--accent-soft);color:var(--accent)}
+.pos{color:var(--accent)} .neg{color:var(--red)}
+.seg{display:flex;background:var(--line);border-radius:10px;padding:3px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:none;padding:8px 4px;border-radius:8px;font-size:14px;color:var(--ink)}
+.seg button.on{background:var(--card);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.fab{position:fixed;right:18px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:6;width:56px;height:56px;
+  border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:30px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+.bar{height:8px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:8px}
+.bar>div{height:100%;background:var(--accent);border-radius:5px}
+/* sheet */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:10;display:none;align-items:flex-end;justify-content:center}
+.overlay.open{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;
+  padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.sheet-head h3{margin:0;font-size:18px}
+.x{border:0;background:var(--line);color:var(--ink);width:32px;height:32px;border-radius:50%;font-size:18px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 2px 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);
+  border-radius:10px;padding:11px 12px;appearance:none;-webkit-appearance:none}
+textarea{min-height:70px;resize:vertical}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:600;margin-top:14px;
+  background:var(--accent);color:#fff}
+.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:none;color:var(--red);border:1px solid var(--red-soft)}
+.btn.small{display:inline-block;width:auto;padding:8px 14px;margin:0;font-size:14px}
+.kv{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.kv:last-child{border:0}.kv span:first-child{color:var(--muted)}
+.hist{font-size:14px}
+.hist .h{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.hist .h:last-child{border:0}
+.del{border:0;background:none;color:var(--muted);font-size:16px;padding:0 0 0 10px}
+.search{margin-bottom:10px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));
+  background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.muted{color:var(--muted);font-size:14px}
+/* verrouillage */
+#lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;
+  padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px)}
+#lock.open{display:flex}
+#lock h3{margin:0 0 8px;font-size:20px}
+#lockMsg{color:var(--muted);min-height:20px;font-size:14px;text-align:center}
+#lockMsg.err{color:var(--red)}
+.dots{display:flex;gap:16px;margin:24px 0 30px}
+.dots span{width:14px;height:14px;border-radius:50%;border:2px solid var(--muted)}
+.dots span.f{background:var(--ink);border-color:var(--ink)}
+.dots.shake{animation:sh .35s}
+@keyframes sh{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
+.pad{display:grid;grid-template-columns:repeat(3,76px);gap:16px}
+.pad button{height:76px;border-radius:50%;border:0;background:var(--card);color:var(--ink);font-size:28px;font-family:inherit;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.pad button.ghost{background:none;box-shadow:none;font-size:15px;color:var(--muted)}
+.pad button:active{background:var(--line)}
+.switch{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0}
+.switch input{width:22px;height:22px;flex:none;appearance:auto;-webkit-appearance:auto;accent-color:var(--accent)}
+</style>
+</head>
+<body>
+<header><h1 id="title">Accueil</h1></header>
+<main id="view"></main>
+<button class="fab" id="fab" aria-label="Ajouter">+</button>
+
+<nav class="tabs">
+  <button data-tab="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
+  <button data-tab="loans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 7h13l-4-4M17 17H4l4 4"/></svg>Prêts</button>
+  <button data-tab="savings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/></svg>Épargne</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Réglages</button>
+</nav>
+
+<div class="overlay" id="overlay"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<div id="lock"><h3 id="lockTitle"></h3><div id="lockMsg"></div>
+  <div class="dots" id="dots"><span></span><span></span><span></span><span></span></div>
+  <div class="pad" id="pad"></div></div>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+
+<script>
+"use strict";
+/* ---------- Données ---------- */
+const KEY = "pretsEpargne.v1";
+const blank = () => ({ loans: [], accounts: [], settings: {
+  currency: "EUR", lastBackup: null, pin: null, lockDelay: 60,
+  reminders: { enabled: false, daysBefore: 3, hide: false } } });
+let db = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return blank();
+    const d = JSON.parse(raw);
+    return Object.assign(blank(), d, { settings: Object.assign(blank().settings, d.settings || {}) });
+  } catch (e) { return blank(); }
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(db)); syncReminders(); }
+
+/* ---------- Stockage partagé avec le service worker (IndexedDB) ---------- */
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("prets-epargne", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function kvSet(k, v) {
+  const d = await idb();
+  return new Promise((res, rej) => { const t = d.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+}
+function reminderText(l) {
+  const what = l.kind === "money" ? money(remaining(l)) : l.item;
+  return l.dir === "out" ? `${l.person} doit vous rendre ${what}` : `À rendre à ${l.person} : ${what}`;
+}
+function reminderItems() {
+  const items = db.loans.filter(l => !isClosed(l) && l.due).map(l => ({ id: l.id, due: l.due, text: reminderText(l) }));
+  db.accounts.filter(a => a.goalDate && a.goal > 0 && balance(a) < a.goal)
+    .forEach(a => items.push({ id: a.id, due: a.goalDate, text: `Objectif « ${a.name} » : il manque ${money(a.goal - balance(a))}` }));
+  return items;
+}
+function syncReminders() {
+  if (!("indexedDB" in window)) return;
+  const r = db.settings.reminders;
+  kvSet("reminders", { enabled: r.enabled, daysBefore: r.daysBefore, hide: r.hide, items: reminderItems() }).catch(() => {});
+}
+const hasSW = () => "serviceWorker" in navigator && location.protocol.startsWith("http");
+async function registerPeriodic() {
+  try {
+    if (!hasSW()) return "unsupported";
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg || !("periodicSync" in reg)) return "unsupported";
+    const st = await navigator.permissions.query({ name: "periodic-background-sync" });
+    if (st.state !== "granted") return "notinstalled";
+    await reg.periodicSync.register("rappels", { minInterval: 12 * 3600e3 });
+    return "ok";
+  } catch (e) { return "unsupported"; }
+}
+async function unregisterPeriodic() {
+  try { const reg = hasSW() && await navigator.serviceWorker.getRegistration(); if (reg && reg.periodicSync) await reg.periodicSync.unregister("rappels"); } catch (e) {}
+}
+
+/* ---------- Agenda (.ics) ---------- */
+function icsEsc(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+function icsEvent(id, date, summary, desc) {
+  const n = db.settings.reminders.daysBefore;
+  const end = new Date(date + "T12:00:00"); end.setDate(end.getDate() + 1);
+  const d2 = end.getFullYear() + String(end.getMonth() + 1).padStart(2, "0") + String(end.getDate()).padStart(2, "0");
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const alarm = t => ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsEsc(summary)}`, `TRIGGER:${t}`, "END:VALARM"];
+  return ["BEGIN:VEVENT", `UID:${id}-${date}@prets-epargne`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${date.replace(/-/g, "")}`,
+    `DTEND;VALUE=DATE:${d2}`, `SUMMARY:${icsEsc(summary)}`, `DESCRIPTION:${icsEsc(desc)}`,
+    ...alarm("PT9H"), ...(n > 0 ? alarm(`-PT${n * 24 - 9}H`) : []), "END:VEVENT"];
+}
+function downloadIcs(name, events) {
+  if (!events.length) return toast("Aucune échéance à ajouter");
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Prets Epargne//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", ...events.flat(), "END:VCALENDAR"].join("\r\n");
+  download(name, ics, "text/calendar", true);
+}
+function loanIcs(l) { return icsEvent(l.id, l.due, reminderText(l), (l.dir === "out" ? "Prêté" : "Emprunté") + " le " + fdate(l.date) + (l.notes ? "\n" + l.notes : "")); }
+function accountIcs(a) { return icsEvent(a.id, a.goalDate, `Objectif épargne : ${a.name}`, `Objectif ${money(a.goal)}`); }
+
+/* ---------- Code PIN ---------- */
+const FAIL_KEY = "pretsEpargne.fail";
+async function hashPin(pin, salt) {
+  const txt = salt + ":" + pin;
+  if (window.crypto && crypto.subtle) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  let h = 5381; for (const c of txt) h = (Math.imul(h, 33) ^ c.charCodeAt(0)) >>> 0;
+  return "x" + h.toString(16);
+}
+async function checkPin(v) {
+  const f = JSON.parse(localStorage.getItem(FAIL_KEY) || '{"n":0,"until":0}');
+  if (Date.now() < f.until) return `Trop d'essais. Réessayez dans ${Math.ceil((f.until - Date.now()) / 1000)} s`;
+  const p = db.settings.pin;
+  if (await hashPin(v, p.salt) === p.hash) { localStorage.removeItem(FAIL_KEY); return true; }
+  f.n++;
+  if (f.n >= 5) f.until = Date.now() + 30000 * Math.pow(2, Math.min(f.n - 5, 5));
+  localStorage.setItem(FAIL_KEY, JSON.stringify(f));
+  return f.n >= 5 ? "Code incorrect. Patientez 30 s minimum" : `Code incorrect (${5 - f.n} essai${5 - f.n > 1 ? "s" : ""} avant blocage)`;
+}
+let pinBusy = false;
+function pinPrompt(o) {
+  return new Promise(resolve => {
+    const L = $("#lock"); let v = "";
+    $("#lockTitle").textContent = o.title;
+    const msg = (t, err) => { $("#lockMsg").textContent = t || ""; $("#lockMsg").classList.toggle("err", !!err); };
+    msg(o.sub);
+    const dots = () => document.querySelectorAll("#dots span").forEach((s, i) => s.classList.toggle("f", i < v.length));
+    const alt = o.cancel ? "Annuler" : o.onForgot ? "Code oublié" : "";
+    $("#pad").innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-k="${k}">${k}</button>`).join("") +
+      `<button class="ghost" data-k="alt">${alt}</button><button data-k="0">0</button><button class="ghost" data-k="del" aria-label="Effacer">⌫</button>`;
+    const finish = r => { L.classList.remove("open"); document.removeEventListener("keydown", kd); resolve(r); };
+    const press = async k => {
+      if (pinBusy) return;
+      if (k === "del") { v = v.slice(0, -1); return dots(); }
+      if (k === "alt") { if (o.cancel) finish(null); else if (o.onForgot && o.onForgot()) finish(null); return; }
+      if (v.length >= 4) return;
+      v += k; dots();
+      if (v.length < 4) return;
+      pinBusy = true;
+      await new Promise(r => setTimeout(r, 120));
+      const ok = await o.check(v);
+      pinBusy = false;
+      if (ok === true) return finish(v);
+      msg(ok, true); v = ""; dots();
+      const d = $("#dots"); d.classList.remove("shake"); void d.offsetWidth; d.classList.add("shake");
+      if (navigator.vibrate) navigator.vibrate(120);
+    };
+    const kd = e => { if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === "Backspace") press("del"); else if (e.key === "Escape" && o.cancel) finish(null); };
+    $("#pad").onclick = e => { const b = e.target.closest("button"); if (b) press(b.dataset.k); };
+    document.addEventListener("keydown", kd);
+    dots(); L.classList.add("open");
+  });
+}
+let locked = false;
+async function lockNow() {
+  if (locked || !db.settings.pin) return;
+  locked = true;
+  $("#view").innerHTML = ""; closeSheet();
+  await pinPrompt({ title: "Prêts & Épargne", sub: "Entrez votre code", check: checkPin, onForgot: forgotPin });
+  locked = false; render();
+}
+function forgotPin() {
+  if (!confirm("Sans le code, la seule solution est d'effacer toutes les données de l'appli. Vous pourrez ensuite restaurer une sauvegarde depuis les Réglages.\n\nTout effacer ?")) return false;
+  if (!confirm("Confirmer l'effacement de tous les prêts et de l'épargne ?")) return false;
+  const cur = db.settings.currency; db = blank(); db.settings.currency = cur;
+  localStorage.removeItem(FAIL_KEY); save(); toast("Données effacées, code supprimé");
+  return true;
+}
+async function setPin() {
+  const first = await pinPrompt({ title: "Nouveau code", sub: "Choisissez 4 chiffres", cancel: true, check: () => true });
+  if (first === null) return false;
+  const again = await pinPrompt({ title: "Confirmez le code", sub: "Saisissez-le une deuxième fois", cancel: true, check: v => v === first || "Les deux codes ne correspondent pas" });
+  if (again === null) return false;
+  const salt = uid();
+  db.settings.pin = { salt, hash: await hashPin(first, salt) };
+  save(); return true;
+}
+const askCurrentPin = () => pinPrompt({ title: "Code actuel", sub: "Pour confirmer, entrez votre code", cancel: true, check: checkPin });
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ---------- Utilitaires ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const money = n => new Intl.NumberFormat("fr-FR", { style: "currency", currency: db.settings.currency }).format(n || 0);
+const num = v => { const n = parseFloat(String(v).replace(",", ".").replace(/\s/g, "")); return isNaN(n) ? 0 : Math.round(n * 100) / 100; };
+const curSymbol = () => (new Intl.NumberFormat("fr-FR", { style: "currency", currency: db.settings.currency }).formatToParts(0).find(x => x.type === "currency") || {}).value || "¤";
+const fdate = s => s ? new Date(s + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "—";
+const daysUntil = s => Math.round((new Date(s + "T12:00:00") - new Date(today() + "T12:00:00")) / 864e5);
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2200); }
+
+/* ---------- Calculs prêts ---------- */
+const paid = l => (l.payments || []).reduce((a, p) => a + p.amount, 0);
+const remaining = l => Math.max(0, Math.round((l.amount - paid(l)) * 100) / 100);
+const isClosed = l => l.closed || (l.kind === "money" && l.amount > 0 && remaining(l) === 0);
+function loanStatus(l) {
+  if (isClosed(l)) return { cls: "b-green", txt: l.kind === "money" ? "Remboursé" : "Rendu" };
+  if (l.due) {
+    const d = daysUntil(l.due);
+    if (d < 0) return { cls: "b-red", txt: `En retard de ${-d} j` };
+    if (d <= 7) return { cls: "b-amber", txt: d === 0 ? "Aujourd'hui" : `Dans ${d} j` };
+  }
+  return { cls: "b-blue", txt: "En cours" };
+}
+/* ---------- Calculs épargne ---------- */
+const balance = a => Math.round((a.moves || []).reduce((s, m) => s + (m.type === "in" ? m.amount : -m.amount), 0) * 100) / 100;
+
+/* ---------- Navigation ---------- */
+let tab = "home", loanFilter = "open", loanDir = "all", search = "";
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); });
+$("#fab").onclick = () => tab === "savings" ? accountForm() : loanForm();
+
+function render() {
+  document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  $("#fab").style.display = tab === "settings" ? "none" : "";
+  const titles = { home: "Accueil", loans: "Prêts", savings: "Épargne", settings: "Réglages" };
+  $("#title").textContent = titles[tab];
+  ({ home: renderHome, loans: renderLoans, savings: renderSavings, settings: renderSettings })[tab]();
+}
+
+/* ---------- Rendu : éléments ---------- */
+function loanRow(l) {
+  const st = loanStatus(l);
+  const icon = l.kind === "money" ? curSymbol() : "📦";
+  const val = l.kind === "money"
+    ? `<div class="r ${l.dir === "out" ? "pos" : "neg"}">${money(isClosed(l) ? l.amount : remaining(l))}${!isClosed(l) && paid(l) > 0 ? `<small class="muted">sur ${money(l.amount)}</small>` : ""}</div>`
+    : (l.value ? `<div class="r muted">${money(l.value)}</div>` : "");
+  return `<div class="card item" data-loan="${l.id}">
+    <div class="ic ${l.dir}">${icon}</div>
+    <div class="body">
+      <div class="t">${esc(l.person)}${l.kind === "item" ? " · " + esc(l.item) : ""}</div>
+      <div class="s">${l.dir === "out" ? "Prêté" : "Emprunté"} le ${fdate(l.date)} <span class="badge ${st.cls}">${st.txt}</span></div>
+    </div>${val}</div>`;
+}
+function accountRow(a) {
+  const b = balance(a);
+  const pct = a.goal > 0 ? Math.min(100, Math.round(b / a.goal * 100)) : null;
+  let sub = `${(a.moves || []).length} mouvement(s)`;
+  if (a.goal > 0) sub = `${pct} % de ${money(a.goal)}` + (a.goalDate ? ` · ${fdate(a.goalDate)}` : "");
+  return `<div class="card" data-acc="${a.id}" style="cursor:pointer">
+    <div class="item"><div class="ic sav">${esc(a.emoji || "🐷")}</div>
+      <div class="body"><div class="t">${esc(a.name)}</div><div class="s">${sub}</div></div>
+      <div class="r">${money(b)}</div></div>
+    ${pct !== null ? `<div class="bar"><div style="width:${pct}%"></div></div>` : ""}</div>`;
+}
+function bindRows() {
+  document.querySelectorAll("[data-loan]").forEach(e => e.onclick = () => loanDetail(e.dataset.loan));
+  document.querySelectorAll("[data-acc]").forEach(e => e.onclick = () => accountDetail(e.dataset.acc));
+}
+
+/* ---------- Accueil ---------- */
+function renderHome() {
+  const open = db.loans.filter(l => !isClosed(l));
+  const lent = open.filter(l => l.dir === "out" && l.kind === "money").reduce((s, l) => s + remaining(l), 0);
+  const borrowed = open.filter(l => l.dir === "in" && l.kind === "money").reduce((s, l) => s + remaining(l), 0);
+  const saved = db.accounts.reduce((s, a) => s + balance(a), 0);
+  const itemsOut = open.filter(l => l.kind === "item" && l.dir === "out").length;
+  const itemsIn = open.filter(l => l.kind === "item" && l.dir === "in").length;
+  const urgent = open.filter(l => l.due && daysUntil(l.due) <= 7).sort((a, b) => a.due.localeCompare(b.due));
+
+  let h = `<div class="stats">
+    <div class="stat wide"><div class="l">Total épargné</div><div class="v pos">${money(saved)}</div></div>
+    <div class="stat"><div class="l">On me doit</div><div class="v">${money(lent)}</div></div>
+    <div class="stat"><div class="l">Je dois</div><div class="v ${borrowed > 0 ? "neg" : ""}">${money(borrowed)}</div></div>
+    <div class="stat"><div class="l">Objets prêtés</div><div class="v">${itemsOut}</div></div>
+    <div class="stat"><div class="l">Objets empruntés</div><div class="v">${itemsIn}</div></div>
+  </div>`;
+  h += `<h2>À surveiller</h2>` + (urgent.length ? urgent.map(loanRow).join("") : `<div class="card muted">Aucune échéance dans les 7 prochains jours.</div>`);
+  if (db.accounts.length) h += `<h2>Épargne</h2>` + db.accounts.map(accountRow).join("");
+  if (!db.loans.length && !db.accounts.length)
+    h += `<div class="empty">Rien pour l'instant.<br>Touchez <b>+</b> pour noter un premier prêt.</div>`;
+  const lb = db.settings.lastBackup;
+  if ((db.loans.length || db.accounts.length) && (!lb || daysUntil(lb.slice(0, 10)) < -30))
+    h += `<div class="card" style="border-color:var(--amber)"><b>Pensez à sauvegarder</b><div class="muted">Les données ne sont que sur ce téléphone. ${lb ? "Dernière sauvegarde : " + fdate(lb.slice(0, 10)) : "Aucune sauvegarde faite."}</div><button class="btn small sec" style="margin-top:8px" onclick="exportData()">Sauvegarder maintenant</button></div>`;
+  $("#view").innerHTML = h; bindRows();
+}
+
+/* ---------- Prêts ---------- */
+function renderLoans() {
+  let list = db.loans.filter(l => loanFilter === "all" || (loanFilter === "open" ? !isClosed(l) : isClosed(l)));
+  if (loanDir !== "all") list = list.filter(l => l.dir === loanDir);
+  if (search) { const q = search.toLowerCase(); list = list.filter(l => (l.person + " " + (l.item || "") + " " + (l.notes || "")).toLowerCase().includes(q)); }
+  list.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || b.date.localeCompare(a.date));
+  const seg = (name, cur, opts) => `<div class="seg">${opts.map(([v, t]) => `<button data-${name}="${v}" class="${cur === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
+  $("#view").innerHTML =
+    seg("f", loanFilter, [["open", "En cours"], ["closed", "Terminés"], ["all", "Tous"]]) +
+    seg("d", loanDir, [["all", "Tout"], ["out", "J'ai prêté"], ["in", "J'ai emprunté"]]) +
+    `<input class="search" type="search" placeholder="Rechercher une personne, un objet…" value="${esc(search)}" id="q">` +
+    `<div id="list">${list.length ? list.map(loanRow).join("") : `<div class="empty">Aucun prêt ici.</div>`}</div>`;
+  document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { loanFilter = b.dataset.f; renderLoans(); });
+  document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { loanDir = b.dataset.d; renderLoans(); });
+  $("#q").oninput = e => { search = e.target.value; const pos = e.target.selectionStart; renderLoans(); const q = $("#q"); q.focus(); q.setSelectionRange(pos, pos); };
+  bindRows();
+}
+
+/* ---------- Feuille modale ---------- */
+function openSheet(title, html, onReady) {
+  $("#sheet").innerHTML = `<div class="sheet-head"><h3>${title}</h3><button class="x" id="closeSheet">✕</button></div>${html}`;
+  $("#overlay").classList.add("open");
+  $("#closeSheet").onclick = closeSheet;
+  onReady && onReady();
+}
+function closeSheet() { $("#overlay").classList.remove("open"); }
+$("#overlay").onclick = e => { if (e.target.id === "overlay") closeSheet(); };
+
+function loanForm(id) {
+  const l = id ? db.loans.find(x => x.id === id) : { dir: "out", kind: "money", date: today() };
+  const people = [...new Set(db.loans.map(x => x.person))].map(p => `<option value="${esc(p)}">`).join("");
+  openSheet(id ? "Modifier le prêt" : "Nouveau prêt", `
+    <div class="seg" id="dirSeg"><button data-v="out">J'ai prêté</button><button data-v="in">J'ai emprunté</button></div>
+    <div class="seg" id="kindSeg"><button data-v="money">De l'argent</button><button data-v="item">Un objet</button></div>
+    <label id="personLbl">Personne</label><input id="fPerson" list="people" value="${esc(l.person)}" autocomplete="off"><datalist id="people">${people}</datalist>
+    <div id="itemBox"><label>Objet</label><input id="fItem" value="${esc(l.item)}" placeholder="ex. perceuse, livre…">
+      <label>Valeur estimée (facultatif)</label><input id="fValue" inputmode="decimal" value="${l.value || ""}"></div>
+    <div id="moneyBox"><label>Montant</label><input id="fAmount" inputmode="decimal" value="${l.amount || ""}" placeholder="0,00"></div>
+    <div class="row"><div><label>Date du prêt</label><input type="date" id="fDate" value="${l.date || today()}"></div>
+      <div><label>Retour prévu</label><input type="date" id="fDue" value="${l.due || ""}"></div></div>
+    <label>Notes</label><textarea id="fNotes" placeholder="Conditions, état de l'objet…">${esc(l.notes)}</textarea>
+    <button class="btn" id="saveLoan">Enregistrer</button>`, () => {
+    let dir = l.dir, kind = l.kind;
+    const sync = () => {
+      document.querySelectorAll("#dirSeg button").forEach(b => b.classList.toggle("on", b.dataset.v === dir));
+      document.querySelectorAll("#kindSeg button").forEach(b => b.classList.toggle("on", b.dataset.v === kind));
+      $("#itemBox").style.display = kind === "item" ? "" : "none";
+      $("#moneyBox").style.display = kind === "money" ? "" : "none";
+      $("#personLbl").textContent = dir === "out" ? "Prêté à" : "Emprunté à";
+    };
+    document.querySelectorAll("#dirSeg button").forEach(b => b.onclick = () => { dir = b.dataset.v; sync(); });
+    document.querySelectorAll("#kindSeg button").forEach(b => b.onclick = () => { kind = b.dataset.v; sync(); });
+    sync();
+    $("#saveLoan").onclick = () => {
+      const person = $("#fPerson").value.trim();
+      if (!person) return toast("Indiquez la personne");
+      const data = { dir, kind, person, date: $("#fDate").value || today(), due: $("#fDue").value || "", notes: $("#fNotes").value.trim() };
+      if (kind === "money") {
+        data.amount = num($("#fAmount").value);
+        if (data.amount <= 0) return toast("Indiquez un montant");
+        data.item = ""; data.value = 0;
+      } else {
+        data.item = $("#fItem").value.trim();
+        if (!data.item) return toast("Indiquez l'objet");
+        data.value = num($("#fValue").value); data.amount = 0;
+      }
+      if (id) Object.assign(l, data);
+      else db.loans.push(Object.assign({ id: uid(), payments: [], closed: false, created: new Date().toISOString() }, data));
+      save(); closeSheet(); render(); toast("Enregistré");
+      if (id) loanDetail(id);
+    };
+  });
+}
+
+function loanDetail(id) {
+  const l = db.loans.find(x => x.id === id); if (!l) return;
+  const st = loanStatus(l);
+  const pays = (l.payments || []).slice().sort((a, b) => b.date.localeCompare(a.date));
+  let h = `<div class="card">
+    <div class="kv"><span>Sens</span><span>${l.dir === "out" ? "J'ai prêté à" : "J'ai emprunté à"} <b>${esc(l.person)}</b></span></div>
+    ${l.kind === "item" ? `<div class="kv"><span>Objet</span><span>${esc(l.item)}</span></div>${l.value ? `<div class="kv"><span>Valeur</span><span>${money(l.value)}</span></div>` : ""}`
+      : `<div class="kv"><span>Montant</span><span>${money(l.amount)}</span></div>
+         <div class="kv"><span>Déjà ${l.dir === "out" ? "rendu" : "remboursé"}</span><span>${money(paid(l))}</span></div>
+         <div class="kv"><span>Reste</span><span><b>${money(remaining(l))}</b></span></div>`}
+    <div class="kv"><span>Date</span><span>${fdate(l.date)}</span></div>
+    <div class="kv"><span>Retour prévu</span><span>${l.due ? fdate(l.due) : "—"}</span></div>
+    <div class="kv"><span>Statut</span><span class="badge ${st.cls}">${st.txt}</span></div>
+    ${l.closed && l.closedDate ? `<div class="kv"><span>Clôturé le</span><span>${fdate(l.closedDate)}</span></div>` : ""}
+  </div>`;
+  if (l.notes) h += `<div class="card" style="white-space:pre-wrap">${esc(l.notes)}</div>`;
+  if (l.kind === "money") {
+    h += `<h2>Remboursements</h2>`;
+    if (!isClosed(l)) h += `<div class="card"><div class="row"><div><label>Montant</label><input id="pAmt" inputmode="decimal" placeholder="${remaining(l).toFixed(2).replace(".", ",")}"></div>
+      <div><label>Date</label><input type="date" id="pDate" value="${today()}"></div></div>
+      <button class="btn" id="addPay">Ajouter un remboursement</button></div>`;
+    h += pays.length ? `<div class="card hist">${pays.map(p => `<div class="h"><span>${fdate(p.date)}</span><span><b>${money(p.amount)}</b><button class="del" data-pay="${p.id}">✕</button></span></div>`).join("")}</div>`
+      : `<div class="card muted">Aucun remboursement noté.</div>`;
+  }
+  h += isClosed(l)
+    ? `<button class="btn sec" id="reopen">Rouvrir</button>`
+    : `<button class="btn" id="close">${l.kind === "money" ? "Marquer comme entièrement remboursé" : "Marquer comme rendu"}</button>`;
+  if (l.due && !isClosed(l)) h += `<button class="btn sec" id="icsLoan">📅 Ajouter un rappel à l'agenda</button>`;
+  h += `<button class="btn sec" id="edit">Modifier</button><button class="btn danger" id="delete">Supprimer</button>`;
+
+  openSheet(l.kind === "money" ? money(l.amount) + " · " + esc(l.person) : esc(l.item), h, () => {
+    const addPay = $("#addPay");
+    if (addPay) addPay.onclick = () => {
+      const a = num($("#pAmt").value) || remaining(l);
+      if (a <= 0) return toast("Montant invalide");
+      l.payments.push({ id: uid(), amount: a, date: $("#pDate").value || today() });
+      save(); render(); loanDetail(id); toast("Remboursement ajouté");
+    };
+    document.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => {
+      if (!confirm("Supprimer ce remboursement ?")) return;
+      l.payments = l.payments.filter(p => p.id !== b.dataset.pay); l.closed = false;
+      save(); render(); loanDetail(id);
+    });
+    const c = $("#close");
+    if (c) c.onclick = () => {
+      if (l.kind === "money" && remaining(l) > 0) l.payments.push({ id: uid(), amount: remaining(l), date: today() });
+      l.closed = true; l.closedDate = today(); save(); render(); loanDetail(id); toast("Clôturé");
+    };
+    const r = $("#reopen");
+    if (r) r.onclick = () => {
+      if (l.kind === "money" && remaining(l) === 0 && !confirm("Le prêt est soldé par les remboursements. Rouvrir quand même ? Supprimez un remboursement si besoin.")) return;
+      l.closed = false; delete l.closedDate; save(); render(); loanDetail(id);
+    };
+    if ($("#icsLoan")) $("#icsLoan").onclick = () => downloadIcs(`rappel-${l.person}.ics`, [loanIcs(l)]);
+    $("#edit").onclick = () => loanForm(id);
+    $("#delete").onclick = () => {
+      if (!confirm("Supprimer définitivement ce prêt ?")) return;
+      db.loans = db.loans.filter(x => x.id !== id); save(); closeSheet(); render(); toast("Supprimé");
+    };
+  });
+}
+
+/* ---------- Épargne ---------- */
+function renderSavings() {
+  const total = db.accounts.reduce((s, a) => s + balance(a), 0);
+  $("#view").innerHTML = `<div class="stats"><div class="stat wide"><div class="l">Total de côté</div><div class="v pos">${money(total)}</div></div></div>` +
+    (db.accounts.length ? db.accounts.map(accountRow).join("") : `<div class="empty">Aucune enveloppe.<br>Touchez <b>+</b> pour en créer une (vacances, imprévus, voiture…).</div>`);
+  bindRows();
+}
+
+function accountForm(id) {
+  const a = id ? db.accounts.find(x => x.id === id) : { emoji: "🐷" };
+  openSheet(id ? "Modifier l'enveloppe" : "Nouvelle enveloppe", `
+    <div class="row"><div style="flex:0 0 80px"><label>Icône</label><input id="aEmoji" value="${esc(a.emoji)}" maxlength="4" style="text-align:center"></div>
+      <div><label>Nom</label><input id="aName" value="${esc(a.name)}" placeholder="ex. Vacances 2027"></div></div>
+    <div class="row"><div><label>Objectif (facultatif)</label><input id="aGoal" inputmode="decimal" value="${a.goal || ""}"></div>
+      <div><label>Pour le</label><input type="date" id="aGoalDate" value="${a.goalDate || ""}"></div></div>
+    ${id ? "" : `<label>Montant déjà mis de côté (facultatif)</label><input id="aInit" inputmode="decimal">`}
+    <label>Notes</label><textarea id="aNotes" placeholder="Où est l'argent : livret A, enveloppe, tirelire…">${esc(a.notes)}</textarea>
+    <button class="btn" id="saveAcc">Enregistrer</button>`, () => {
+    $("#saveAcc").onclick = () => {
+      const name = $("#aName").value.trim();
+      if (!name) return toast("Donnez un nom");
+      const data = { name, emoji: $("#aEmoji").value.trim() || "🐷", goal: num($("#aGoal").value), goalDate: $("#aGoalDate").value || "", notes: $("#aNotes").value.trim() };
+      if (id) Object.assign(a, data);
+      else {
+        const acc = Object.assign({ id: uid(), moves: [], created: new Date().toISOString() }, data);
+        const init = num($("#aInit").value);
+        if (init > 0) acc.moves.push({ id: uid(), type: "in", amount: init, date: today(), label: "Solde de départ" });
+        db.accounts.push(acc);
+      }
+      save(); closeSheet(); render(); toast("Enregistré");
+      if (id) accountDetail(id);
+    };
+  });
+}
+
+function accountDetail(id) {
+  const a = db.accounts.find(x => x.id === id); if (!a) return;
+  const b = balance(a);
+  const moves = (a.moves || []).slice().sort((x, y) => y.date.localeCompare(x.date));
+  let h = `<div class="stats"><div class="stat wide"><div class="l">Solde</div><div class="v pos">${money(b)}</div>`;
+  if (a.goal > 0) {
+    const pct = Math.min(100, Math.round(b / a.goal * 100));
+    let extra = "";
+    if (a.goalDate && b < a.goal) {
+      const d = daysUntil(a.goalDate);
+      if (d > 0) { const months = Math.max(1, Math.ceil(d / 30.44)); extra = ` · environ ${money((a.goal - b) / months)} / mois d'ici le ${fdate(a.goalDate)}`; }
+      else extra = ` · échéance dépassée`;
+    }
+    h += `<div class="bar"><div style="width:${pct}%"></div></div><div class="muted" style="margin-top:6px">${pct} % de ${money(a.goal)}${b < a.goal ? ", reste " + money(a.goal - b) : " — objectif atteint"}${extra}</div>`;
+  }
+  h += `</div></div>`;
+  if (a.notes) h += `<div class="card" style="white-space:pre-wrap">${esc(a.notes)}</div>`;
+  h += `<div class="card"><div class="seg" id="mvSeg" style="margin-bottom:4px"><button data-v="in" class="on">Ajouter</button><button data-v="out">Retirer</button></div>
+    <div class="row"><div><label>Montant</label><input id="mAmt" inputmode="decimal" placeholder="0,00"></div>
+    <div><label>Date</label><input type="date" id="mDate" value="${today()}"></div></div>
+    <label>Libellé (facultatif)</label><input id="mLabel" placeholder="ex. virement de juin">
+    <button class="btn" id="addMove">Valider</button></div>`;
+  h += `<h2>Historique</h2>` + (moves.length ? `<div class="card hist">${moves.map(m => `<div class="h"><span>${fdate(m.date)}<br><span class="muted">${esc(m.label || (m.type === "in" ? "Dépôt" : "Retrait"))}</span></span><span><b class="${m.type === "in" ? "pos" : "neg"}">${m.type === "in" ? "+" : "−"}${money(m.amount)}</b><button class="del" data-mv="${m.id}">✕</button></span></div>`).join("")}</div>`
+    : `<div class="card muted">Aucun mouvement.</div>`);
+  if (a.goalDate && a.goal > 0 && b < a.goal) h += `<button class="btn sec" id="icsAcc">📅 Ajouter l'objectif à l'agenda</button>`;
+  h += `<button class="btn sec" id="editAcc">Modifier</button><button class="btn danger" id="delAcc">Supprimer l'enveloppe</button>`;
+
+  openSheet(`${esc(a.emoji)} ${esc(a.name)}`, h, () => {
+    let type = "in";
+    document.querySelectorAll("#mvSeg button").forEach(btn => btn.onclick = () => {
+      type = btn.dataset.v; document.querySelectorAll("#mvSeg button").forEach(x => x.classList.toggle("on", x === btn));
+    });
+    $("#addMove").onclick = () => {
+      const amt = num($("#mAmt").value);
+      if (amt <= 0) return toast("Indiquez un montant");
+      if (type === "out" && amt > b && !confirm("Le retrait dépasse le solde. Continuer ?")) return;
+      a.moves.push({ id: uid(), type, amount: amt, date: $("#mDate").value || today(), label: $("#mLabel").value.trim() });
+      save(); render(); accountDetail(id); toast(type === "in" ? "Ajouté" : "Retiré");
+    };
+    document.querySelectorAll("[data-mv]").forEach(btn => btn.onclick = () => {
+      if (!confirm("Supprimer ce mouvement ?")) return;
+      a.moves = a.moves.filter(m => m.id !== btn.dataset.mv); save(); render(); accountDetail(id);
+    });
+    if ($("#icsAcc")) $("#icsAcc").onclick = () => downloadIcs(`objectif-${a.name}.ics`, [accountIcs(a)]);
+    $("#editAcc").onclick = () => accountForm(id);
+    $("#delAcc").onclick = () => {
+      if (!confirm(`Supprimer « ${a.name} » et tout son historique ?`)) return;
+      db.accounts = db.accounts.filter(x => x.id !== id); save(); closeSheet(); render(); toast("Supprimé");
+    };
+  });
+}
+
+/* ---------- Réglages / sauvegarde ---------- */
+function renderSettings() {
+  const cur = db.settings.currency;
+  const lb = db.settings.lastBackup;
+  const rem = db.settings.reminders;
+  $("#view").innerHTML = `
+    <h2>Sauvegarde</h2>
+    <div class="card"><div class="muted">Tout est enregistré uniquement sur ce téléphone, rien n'est envoyé sur internet. Si vous videz les données du navigateur ou changez de téléphone, seule une sauvegarde permet de tout récupérer.</div>
+      <div class="muted" style="margin-top:8px">Dernière sauvegarde : <b>${lb ? fdate(lb.slice(0, 10)) : "jamais"}</b></div>
+      <button class="btn" onclick="exportData()">Exporter une sauvegarde</button>
+      <button class="btn sec" onclick="document.getElementById('importFile').click()">Restaurer une sauvegarde</button>
+      <button class="btn sec" onclick="exportCSV()">Exporter en tableur (CSV)</button></div>
+    <h2>Rappels</h2>
+    <div class="card">
+      <div class="switch"><span><b>Notifications de rappel</b></span><input type="checkbox" id="remOn" ${rem.enabled ? "checked" : ""}></div>
+      <div id="remOpts" style="display:${rem.enabled ? "" : "none"}">
+        <label>Prévenir</label>
+        <select id="remDays">${[[0, "Le jour même"], [1, "1 jour avant"], [2, "2 jours avant"], [3, "3 jours avant"], [7, "1 semaine avant"]].map(([v, t]) => `<option value="${v}" ${rem.daysBefore === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <div class="switch" style="margin-top:12px"><span>Masquer noms et montants dans les notifications</span><input type="checkbox" id="remHide" ${rem.hide ? "checked" : ""}></div>
+        <div class="muted" id="bgStatus" style="margin-top:10px"></div>
+        <button class="btn sec" id="remTest">Envoyer une notification de test</button>
+      </div>
+      <button class="btn sec" id="icsAll">📅 Ajouter toutes les échéances à l'agenda</button>
+      <div class="muted" style="margin-top:8px">L'agenda du téléphone vous préviendra à 9 h le jour J${rem.daysBefore ? " et " + rem.daysBefore + " jour(s) avant" : ""}, même si l'appli n'est jamais ouverte.</div>
+    </div>
+    <h2>Code PIN</h2>
+    <div class="card">${db.settings.pin ? `
+      <div class="switch"><span><b>Code PIN activé</b></span><span class="badge b-green">Actif</span></div>
+      <label>Verrouiller l'appli</label>
+      <select id="lockDelay">${[[0, "Dès qu'on la quitte"], [60, "Après 1 minute"], [300, "Après 5 minutes"], [900, "Après 15 minutes"]].map(([v, t]) => `<option value="${v}" ${db.settings.lockDelay === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+      <button class="btn sec" id="pinChange">Changer le code</button>
+      <button class="btn danger" id="pinOff">Désactiver le code</button>` : `
+      <div class="muted">Demande un code à 4 chiffres à l'ouverture de l'appli. En cas d'oubli, il faudra tout effacer puis restaurer une sauvegarde.</div>
+      <button class="btn" id="pinOn">Activer un code PIN</button>`}
+    </div>
+    <h2>Préférences</h2>
+    <div class="card"><label style="margin-top:0">Devise</label>
+      <select id="cur">${["EUR", "CHF", "CAD", "USD", "GBP", "XOF", "XAF", "MAD", "DZD", "TND"].map(c => `<option ${c === cur ? "selected" : ""}>${c}</option>`).join("")}</select></div>
+    <h2>Données</h2>
+    <div class="card muted">${db.loans.length} prêt(s), ${db.accounts.length} enveloppe(s) d'épargne.
+      <button class="btn danger" id="wipe">Tout effacer</button></div>
+    <p class="muted" style="text-align:center;margin-top:20px">Prêts & Épargne · fonctionne hors connexion</p>`;
+  $("#cur").onchange = e => { db.settings.currency = e.target.value; save(); toast("Devise modifiée"); };
+  // Rappels
+  $("#remOn").onchange = async e => {
+    if (e.target.checked) {
+      if (!("Notification" in window)) { alert("Ce navigateur ne gère pas les notifications. Utilisez plutôt l'ajout à l'agenda."); return renderSettings(); }
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") { alert("Les notifications ont été refusées. Autorisez-les dans les réglages du téléphone pour cette appli, puis réessayez."); return renderSettings(); }
+      rem.enabled = true;
+    } else { rem.enabled = false; unregisterPeriodic(); }
+    save(); renderSettings();
+  };
+  $("#remDays").onchange = e => { rem.daysBefore = +e.target.value; save(); renderSettings(); };
+  $("#remHide").onchange = e => { rem.hide = e.target.checked; save(); };
+  $("#remTest").onclick = async () => {
+    const reg = hasSW() && await navigator.serviceWorker.getRegistration();
+    if (reg && reg.active) reg.active.postMessage({ type: "check", force: true, test: true });
+    else if ("Notification" in window && Notification.permission === "granted") new Notification("Prêts & Épargne", { body: "Les rappels fonctionnent.", icon: "icon-192.png" });
+    toast("Notification envoyée");
+  };
+  $("#icsAll").onclick = () => downloadIcs("echeances.ics", [
+    ...db.loans.filter(l => !isClosed(l) && l.due).map(loanIcs),
+    ...db.accounts.filter(a => a.goalDate && a.goal > 0 && balance(a) < a.goal).map(accountIcs)]);
+  if (rem.enabled) registerPeriodic().then(st => {
+    const el = $("#bgStatus"); if (!el) return;
+    el.innerHTML = {
+      ok: "✅ Rappels actifs appli fermée : le téléphone vérifie les échéances environ une fois par jour (c'est Android qui choisit l'heure).",
+      notinstalled: "⚠️ Pour recevoir les rappels appli fermée, installez l'appli sur l'écran d'accueil (menu ⋮ > Installer l'application), puis revenez ici.",
+      unsupported: "⚠️ Ce téléphone ne permet pas les rappels appli fermée sans serveur (c'est le cas sur iPhone). Utilisez l'ajout à l'agenda ci-dessous : c'est le moyen fiable."
+    }[st];
+  });
+  // PIN
+  if ($("#pinOn")) $("#pinOn").onclick = async () => {
+    if (await setPin()) { if (!rem.hide) { rem.hide = true; save(); } toast("Code PIN activé"); }
+    renderSettings();
+  };
+  if ($("#pinChange")) $("#pinChange").onclick = async () => {
+    if (await askCurrentPin() !== null && await setPin()) toast("Code modifié");
+    renderSettings();
+  };
+  if ($("#pinOff")) $("#pinOff").onclick = async () => {
+    if (await askCurrentPin() !== null) { db.settings.pin = null; save(); toast("Code PIN désactivé"); }
+    renderSettings();
+  };
+  if ($("#lockDelay")) $("#lockDelay").onchange = e => { db.settings.lockDelay = +e.target.value; save(); };
+  $("#wipe").onclick = () => {
+    if (!confirm("Effacer TOUS les prêts et l'épargne ? Faites une sauvegarde avant si besoin.")) return;
+    if (!confirm("Vraiment tout effacer ? Ce n'est pas réversible.")) return;
+    const s = db.settings; db = blank(); db.settings = s; save(); render(); toast("Données effacées");
+  };
+}
+
+function download(name, content, type, noShare) {
+  const blob = new Blob([content], { type });
+  const file = new File([blob], name, { type });
+  if (!noShare && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: name }).catch(() => {});
+  } else {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+}
+function exportData() {
+  db.settings.lastBackup = new Date().toISOString(); save();
+  download(`prets-epargne-${today()}.json`, JSON.stringify(Object.assign({ app: "prets-epargne", version: 1 }, db, { settings: Object.assign({}, db.settings, { pin: null }) }), null, 2), "application/json");
+  render();
+}
+function exportCSV() {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const n = v => String(v || 0).replace(".", ",");
+  let rows = [["Type", "Sens", "Personne / Enveloppe", "Objet / Libellé", "Montant", "Reste", "Date", "Échéance", "Statut", "Notes"].map(q).join(";")];
+  db.loans.forEach(l => rows.push([l.kind === "money" ? "Prêt argent" : "Prêt objet", l.dir === "out" ? "Prêté" : "Emprunté", l.person, l.item,
+    n(l.kind === "money" ? l.amount : l.value), n(l.kind === "money" ? remaining(l) : ""), l.date, l.due, loanStatus(l).txt, l.notes].map(q).join(";")));
+  db.accounts.forEach(a => (a.moves || []).forEach(m => rows.push(["Épargne", m.type === "in" ? "Dépôt" : "Retrait", a.name, m.label, n(m.amount), "", m.date, a.goalDate, "", ""].map(q).join(";"))));
+  download(`prets-epargne-${today()}.csv`, "﻿" + rows.join("\r\n"), "text/csv");
+}
+$("#importFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.loans) || !Array.isArray(d.accounts)) throw new Error();
+    if (!confirm(`Restaurer ${d.loans.length} prêt(s) et ${d.accounts.length} enveloppe(s) ? Les données actuelles seront remplacées.`)) return;
+    delete d.app; delete d.version;
+    const keep = { pin: db.settings.pin, lockDelay: db.settings.lockDelay };
+    db = Object.assign(blank(), d, { settings: Object.assign(blank().settings, d.settings || {}, keep) });
+    save(); render(); toast("Sauvegarde restaurée");
+  } catch (err) { alert("Ce fichier n'est pas une sauvegarde valide."); }
+};
+
+/* ---------- Démarrage ---------- */
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (!db.settings.pin) return;
+  if (document.hidden) { hiddenAt = Date.now(); if (!db.settings.lockDelay) lockNow(); }
+  else if (Date.now() - hiddenAt >= db.settings.lockDelay * 1000) lockNow();
+});
+if (db.settings.pin) lockNow(); else render();
+syncReminders();
+if (db.settings.reminders.enabled) registerPeriodic();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
