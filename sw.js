@@ -1,5 +1,5 @@
-const CACHE = "prets-epargne-v3";
-const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const CACHE = "prets-epargne-v4";
+const FILES = ["./", "index.html", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
@@ -7,15 +7,18 @@ self.addEventListener("activate", e => {
   self.clients.claim();
 });
 self.addEventListener("fetch", e => {
-  if (e.request.method !== "GET") return;
+  if (e.request.method !== "GET" || new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(r => r || fetch(e.request)));
 });
 
 /* ---------- Rappels ---------- */
 function idb() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open("prets-epargne", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    const r = indexedDB.open("prets-epargne", 2);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains("kv")) r.result.createObjectStore("kv");
+      if (!r.result.objectStoreNames.contains("photos")) r.result.createObjectStore("photos");
+    };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
 }
